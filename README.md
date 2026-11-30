@@ -20,12 +20,14 @@ cleans out single-point sensor glitches before computing cumulative totals.
 The page's "Sources and methods" section, at the bottom, explains the data
 and calculations in plain terms.
 
-Through April 1, 2027 the dashboard refreshes daily at 10am Pacific: a
+Through April 1, 2027 the dashboard refreshes daily at 8am Pacific: a
 scheduled job on a Mac starts the GitHub Actions workflow
-(`.github/workflows/refresh.yml`) at 10:00. The workflow also has its own
-daily schedule at 18:00 UTC as a backup; GitHub starts scheduled runs late,
-by 2.5 to 7.5 hours in October and November 2026. After April 1, 2027 the backup schedule lets runs
-through on Sundays only. To trigger an on-demand refresh, go to the
+(`.github/workflows/refresh.yml`) at 8:00 (it ran at 10:00 until
+November 30, 2026). The workflow also has its own daily schedule at 16:00 UTC
+(8am PST) as a backup; GitHub starts scheduled runs late, by 2.5 to 7.5 hours
+in October and November 2026. After April 1, 2027 the backup schedule lets
+runs through on Sundays only. The page has no refresh button (removed
+November 30, 2026). To run an extra refresh, go to the
 [Actions tab](https://github.com/AGUBC-vina/butte-precip-dashboard/actions/workflows/refresh.yml)
 and click "Run workflow."
 
