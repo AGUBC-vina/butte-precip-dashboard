@@ -2,14 +2,14 @@ name: Refresh dashboard data
 
 on:
   # Manual trigger from the Actions tab ("Run workflow").
-  # A scheduled job on the office Mac starts this workflow at 8:00 Pacific
-  # every day through April 1, 2027 (10:00 until 2026-11-30).
+  # A scheduled job on the office Mac starts this workflow at 10:00 Pacific
+  # every day through April 1, 2027 (Tovey, 2026-11-30).
   workflow_dispatch:
-  # Daily backup run at 16:00 UTC (8am PST / 9am PDT) in case the Mac is off.
+  # Daily backup run at 18:00 UTC (10am PST / 11am PDT) in case the Mac is off.
   # GitHub starts scheduled runs late (2.5 to 7.5 hours in Oct-Nov 2026).
   # After April 1, 2027 the gate below lets scheduled runs through on Sundays only.
   schedule:
-    - cron: '0 16 * * *'
+    - cron: '0 18 * * *'
 
 permissions:
   contents: write

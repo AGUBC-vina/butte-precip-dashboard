@@ -64,6 +64,10 @@ START_WY = 2016
 #   - WY2007-2022 uses Cohasset and Carpenter Ridge only (Tovey): Paradise's
 #     CDEC record starts 2008-10 and Openshaw's 2014-04.
 #   - WY1985-1994 was considered and dropped (Tovey).
+#   - WY2017 and WY2021 are single years (Tovey, 2026-11-30): a recent wet
+#     year and a critically dry one. DWR's Sacramento Valley year types, CDEC
+#     WSIHIST, retrieved 2026-11-30: WY2017 index 14.14, W (Wet); WY2021 index
+#     3.80, C (Critical).
 # DRY_PERIOD_NOTE is an AGUBC calculation from CDEC station 8SI (Northern
 # Sierra 8-Station Index), sensor 2, monthly, WY1920-2026, retrieved 2026-11-15:
 # WY2007-2022 averaged 47.62"/yr; the only drier 16-year spans are the nine
@@ -71,6 +75,10 @@ START_WY = 2016
 DRY_PERIOD_NOTE = ('Driest 16 years in DWR’s Northern Sierra 8-Station '
                    'Index since WY1929–1944 (AGUBC calculation from DWR '
                    'monthly data, WY1920–2026)')
+
+
+WY_TYPE_NOTE = ('DWR classed WY{wy} as {t} in the Sacramento Valley (index {idx}; '
+                'CDEC WSIHIST, retrieved November 30, 2026)')
 
 
 def comparison_periods(cur_wy):
@@ -86,6 +94,12 @@ def comparison_periods(cur_wy):
          'tag': 'driest 16 years since WY1929–1944',
          'short': '2007–22 avg', 'first': 2007, 'last': 2022,
          'stations': ['CST', 'CAR'], 'note': DRY_PERIOD_NOTE},
+        {'key': 'wy2017', 'label': 'WY2017', 'tag': 'a recent wet year',
+         'short': 'WY2017', 'first': 2017, 'last': 2017, 'stations': None,
+         'note': WY_TYPE_NOTE.format(wy=2017, idx='14.14', t='Wet')},
+        {'key': 'wy2021', 'label': 'WY2021', 'tag': 'a critically dry year',
+         'short': 'WY2021', 'first': 2021, 'last': 2021, 'stations': None,
+         'note': WY_TYPE_NOTE.format(wy=2021, idx='3.80', t='Critical')},
     ]
 
 # ------- Known gauge glitches (checked by hand against the raw CDEC record) -------

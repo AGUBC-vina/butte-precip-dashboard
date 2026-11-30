@@ -25,11 +25,11 @@ cleans out single-point sensor glitches before computing cumulative totals.
 The page's "Sources and methods" section, at the bottom, explains the data
 and calculations in plain terms.
 
-Through April 1, 2027 the dashboard refreshes daily at 8am Pacific: a
+Through April 1, 2027 the dashboard refreshes daily at 10am Pacific: a
 scheduled job on a Mac starts the GitHub Actions workflow
-(`.github/workflows/refresh.yml`) at 8:00 (it ran at 10:00 until
-November 30, 2026). The workflow also has its own daily schedule at 16:00 UTC
-(8am PST) as a backup; GitHub starts scheduled runs late, by 2.5 to 7.5 hours
+(`.github/workflows/refresh.yml`) at 10:00 (it ran at 8:00 for part of
+November 30, 2026). The workflow also has its own daily schedule at 18:00 UTC
+(10am PST) as a backup; GitHub starts scheduled runs late, by 2.5 to 7.5 hours
 in October and November 2026. After April 1, 2027 the backup schedule lets
 runs through on Sundays only. The page has no refresh button (removed
 November 30, 2026). To run an extra refresh, go to the
@@ -97,7 +97,8 @@ month's total posts after the month ends.
 ## Comparison periods
 
 The "Compare with" selector and the comparison table set the current year
-against these averages, each built the same way as the main one:
+against these averages, each built the same way as the main one, and against
+two single years:
 
 - Last 5 years and last 10 years: the completed years before the current one.
 - SGMA period: WY2015 through the last completed year.
@@ -106,6 +107,9 @@ against these averages, each built the same way as the main one:
   WY1929–1944" is an AGUBC calculation from DWR's Northern Sierra 8-Station
   Index (CDEC station 8SI, monthly, WY1920–2026, retrieved 2026-11-15): the
   only 16-year spans with a lower average start in WY1920 through WY1929.
+- WY2017 and WY2021 (Tovey, 2026-11-30): single years, a recent wet year and
+  a critically dry one. DWR's Sacramento Valley year types (CDEC WSIHIST,
+  retrieved 2026-11-30): WY2017 Wet (index 14.14), WY2021 Critical (3.80).
 
 Years before WY2016 are fetched once for these averages and frozen in
 `cdec_cache/`; they are not shown as their own water years. The periods are
