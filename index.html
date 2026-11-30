@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Butte County Precipitation Dashboard</title>
+<title>Vina Subbasin 4-Station Index</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
@@ -71,6 +71,8 @@
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
   .stat-card.dimmed { opacity: 0.35; }
+  .stat-card.index { border: 2px solid #1a2b3c; }
+  .stat-card.index .stat-value { font-size: 26px; }
   .filter-banner {
     display: none; background: var(--accent-soft); border: 1px solid var(--accent);
     border-radius: 6px; padding: 8px 14px; margin-bottom: 14px;
@@ -218,8 +220,8 @@
 </head>
 <body>
 <div class="header">
-  <h1>Butte County Precipitation Dashboard</h1>
-  <div class="subtitle">CDEC water-year cumulative precipitation, five stations. Water year runs Oct 1 &ndash; Sep 30. <a href="#methods">Sources and methods</a> are at the bottom of the page.</div>
+  <h1>Vina Subbasin 4-Station Index</h1>
+  <div class="subtitle">Rain this water year at four CDEC gauges in Butte County (Cohasset, Openshaw, Carpenter Ridge and Paradise) and their average, the 4-Station Index. Chico University Farm, which reports monthly totals, is shown below for its record but is not in the index. Water year runs Oct 1 &ndash; Sep 30. <a href="#methods">Sources and methods</a> are at the bottom of the page.</div>
 </div>
 
 <div class="container">
@@ -308,6 +310,9 @@
     <p>One correction is made by hand. Cohasset&rsquo;s gauge read 9.56 inches on January 20, 2009, then was reset to zero. On May 7, 2009, the same 9.56 inches was added back in one step. That step is not rain and is not counted. Without the correction, Cohasset&rsquo;s WY2009 total would read 43.14 inches instead of 33.58.</p>
     <p>Chico University Farm reports one total per month, so its line spreads each month&rsquo;s total evenly over the days of that month. A monthly total cannot show a single storm.</p>
 
+    <h3>How the 4-Station Index is built</h3>
+    <p>The 4-Station Index is the plain average of the running totals at Cohasset, Openshaw, Carpenter Ridge and Paradise on each day of the water year, the same way DWR&rsquo;s Northern Sierra 8-Station Index averages its eight gauges. A day counts only when all four gauges have a reading. A water year counts toward the index&rsquo;s averages only when all four records cover the whole year, so the index&rsquo;s averages start with WY2017 (Openshaw&rsquo;s record begins January 20, 2016) and it has no SGMA-period or WY2007&ndash;2022 average. Chico University Farm is left out of the index because it reports one total per month, posted after the month ends.</p>
+
     <h3>How the averages are built</h3>
     <p>Each average is the mean of the running totals on each date across the listed water years. The dashed line on each chart is that average. For the current water year, the tiles and the comparison table compare the total so far with the average for the same date; for a past water year, they compare full-year totals. The current year is never part of an average.</p>
     <p>A water year counts toward an average only if the station&rsquo;s record covers the whole year. A station gets a last-5, last-10 or SGMA-period average only if its record covers every year of that period. Openshaw&rsquo;s readings on CDEC begin January 20, 2016, so its averages start with WY2017, it has no SGMA-period average, and its WY2016 total is left off the totals chart.</p>
@@ -343,9 +348,73 @@ const STATION_COLORS = {
   CAR: '#2f7a3f', // Carpenter Ridge - forest
   PDE: '#a83245', // Paradise - crimson
   CES: '#6b3fa0', // Chico Univ Farm - purple
+  IDX: '#1a2b3c', // 4-Station Index - ink
 };
 
+// Real gauges (map, sources table). CES reports monthly and is kept for its
+// record only; it is not in the index (Tovey, 2026-11-30).
 const STATION_ORDER = ['CST','OPS','CAR','PDE','CES'];
+const INDEX_STATIONS = ['CST','OPS','CAR','PDE'];
+// Tiles, comparison table and totals chart: the index, then its four gauges.
+const TOP_ORDER = ['IDX'].concat(INDEX_STATIONS);
+// Chart cards: the index, its four gauges, then Chico University Farm.
+const ALL_CODES = TOP_ORDER.concat(['CES']);
+
+// --- 4-Station Index (Tovey, 2026-11-30) ---
+// On each day of the water year, the index is the plain average of the four
+// gauges' running totals, the way DWR's 8-Station Index averages its gauges.
+// A day counts only when all four have a value; a year is complete only when
+// all four records are. Its averages use only years where it is complete, so
+// Openshaw's start on January 20, 2016 sets its first year at WY2017, and it
+// has no average for periods that need years before WY2016.
+(function buildIndex() {
+  const yearsOut = {};
+  DATA.water_years.forEach(wy => {
+    const ys = INDEX_STATIONS.map(c => DATA.stations[c].years[String(wy)]);
+    const present = ys.every(y => y && y.n_obs > 0);
+    const arr = new Array(365).fill(null);
+    if (present) {
+      for (let i = 0; i < 365; i++) {
+        const v = ys.map(y => y.cumulative_daily[i]);
+        if (v.every(x => x != null)) arr[i] = Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100;
+      }
+    }
+    let lastI = -1;
+    for (let i = 364; i >= 0; i--) if (arr[i] != null) { lastI = i; break; }
+    yearsOut[String(wy)] = {
+      cumulative_daily: arr,
+      total: lastI >= 0 ? arr[lastI] : 0,
+      n_obs: present ? 1 : 0,
+      complete: present && ys.every(y => y.complete !== false),
+      storms: null,
+    };
+  });
+  const done = DATA.water_years.filter(wy => wy < Math.max(...DATA.water_years)
+                                            && yearsOut[String(wy)].complete);
+  const meanOf = list => list.length ? Array.from({ length: 365 }, (_, i) =>
+    Math.round(list.reduce((a, wy) => a + yearsOut[String(wy)].cumulative_daily[i], 0) / list.length * 100) / 100) : null;
+  const compare = {};
+  (DATA.compare_periods || []).forEach(p => {
+    const list = [];
+    let ok = true;
+    for (let wy = p.first; wy <= p.last; wy++) {
+      const y = yearsOut[String(wy)];
+      if (!y || !y.complete) { ok = false; break; }
+      list.push(wy);
+    }
+    compare[p.key] = ok ? meanOf(list) : null;
+  });
+  DATA.stations.IDX = {
+    meta: { name: '4-Station Index', kind: 'index', dur: 'D',
+            elevation: 'Average of Cohasset, Openshaw, Carpenter Ridge and Paradise',
+            operator: 'AGUBC calculation from CDEC readings' },
+    noaa: null,
+    years: yearsOut,
+    avg_years: done.length ? [done[0], done[done.length - 1], done.length] : null,
+    historical_avg: meanOf(done),
+    compare,
+  };
+})();
 
 // Build day-of-water-year labels (Oct 1 = idx 0) on a 365-day calendar.
 // refresh_dashboard.py counts Feb 29 with Feb 28 so all years line up by date.
@@ -469,7 +538,7 @@ function clearFilter() {
 }
 function applyFilter() {
   // Update chart cards visibility & selected style
-  STATION_ORDER.forEach(code => {
+  ALL_CODES.forEach(code => {
     const card = document.getElementById('chart-card-' + code);
     if (!card) return;
     if (selectedStation && selectedStation !== code) {
@@ -493,7 +562,7 @@ function applyFilter() {
     banner.classList.remove('active');
   }
   // Stat cards: highlight selected, dim others
-  STATION_ORDER.forEach(code => {
+  ALL_CODES.forEach(code => {
     const el = document.getElementById('stat-card-' + code);
     if (!el) return;
     el.classList.toggle('selected', selectedStation === code);
@@ -531,17 +600,17 @@ function exportButtons(kind) {
 // Build per-station chart cards
 const chartsEl = document.getElementById('charts');
 const stationCharts = {};
-STATION_ORDER.forEach(code => {
+ALL_CODES.forEach(code => {
   const st = DATA.stations[code];
   const card = document.createElement('div');
   card.className = 'chart-card';
   card.id = 'chart-card-' + code;
   card.innerHTML = `
     <div class="card-head">
-      <h3>${st.meta.name} <span style="color: var(--ink-soft); font-weight: 400; font-size: 13px;">(${code})</span></h3>
+      <h3>${st.meta.name}${code === 'IDX' ? '' : ` <span style="color: var(--ink-soft); font-weight: 400; font-size: 13px;">(${code})</span>`}</h3>
       ${exportButtons(code)}
     </div>
-    <div class="meta">${st.meta.elevation} &middot; ${st.meta.operator} &middot; <span class="station-flag" id="flag-${code}"></span></div>
+    <div class="meta">${code === 'CES' ? 'Not in the 4-Station Index: reports one total per month, posted after the month ends &middot; ' : ''}${st.meta.elevation} &middot; ${st.meta.operator} &middot; <span class="station-flag" id="flag-${code}"></span></div>
     <div class="chart-wrap"><canvas id="chart-${code}"></canvas></div>
   `;
   chartsEl.appendChild(card);
@@ -618,7 +687,14 @@ function makeChart(code, wy, showAvg) {
   const p = periodOf(periodSel.value);
   const c = compareToAvg(code, wy, p.key);
   const flag = document.getElementById('flag-' + code);
-  if (c.noData) {
+  const MONTHS = ['January','February','March','April','May','June','July','August',
+                  'September','October','November','December'];
+  if (c.current && DATA.stations[code].meta.dur === 'M' && !c.noData && c.lastObs) {
+    // A monthly total posts after the month ends, so this year's comparison
+    // with a day-by-day average would read as far below average.
+    flag.textContent = `WY${wy} through ${MONTHS[+c.lastObs.slice(4, 6) - 1]} = ${c.value.toFixed(2)}"`
+      + ' (not compared: monthly totals post after the month ends)';
+  } else if (c.noData) {
     flag.textContent = `WY${wy}: no readings reported`;
   } else if (c.partial) {
     flag.textContent = `WY${wy}: part-year record`;
@@ -635,7 +711,7 @@ function makeChart(code, wy, showAvg) {
 function renderSummary(wy) {
   const box = document.getElementById('summary');
   box.innerHTML = '';
-  STATION_ORDER.forEach(code => {
+  TOP_ORDER.forEach(code => {
     const st = DATA.stations[code];
     const p = periodOf(periodSel.value);
     const c = compareToAvg(code, wy, p.key);
@@ -656,11 +732,11 @@ function renderSummary(wy) {
         ? `Avg ${ay} to ${c.dateLabel}: ${c.avg.toFixed(2)}" &middot; full year ${c.fullAvg.toFixed(2)}"`
         : `Avg ${ay}: ${c.avg.toFixed(2)}"`;
     const card = document.createElement('div');
-    card.className = 'stat-card';
+    card.className = 'stat-card' + (code === 'IDX' ? ' index' : '');
     card.id = 'stat-card-' + code;
     card.title = 'Click to isolate this station. Click again to show all.';
     card.innerHTML = `
-      <div class="stat-title" style="color: ${STATION_COLORS[code]}">${code} &middot; ${st.meta.name}</div>
+      <div class="stat-title" style="color: ${STATION_COLORS[code]}">${code === 'IDX' ? st.meta.name : code + ' &middot; ' + st.meta.name}</div>
       <div class="stat-value">${c.noData ? '&mdash;' : c.value.toFixed(2) + '"'}</div>
       <div class="stat-sub ${cls}">${txt}</div>
       <div class="stat-sub">${avgLine}</div>
@@ -669,7 +745,7 @@ function renderSummary(wy) {
     box.appendChild(card);
   });
   // Reapply selected styling after rebuild
-  STATION_ORDER.forEach(code => {
+  TOP_ORDER.forEach(code => {
     const el = document.getElementById('stat-card-' + code);
     if (!el) return;
     el.classList.toggle('selected', selectedStation === code);
@@ -713,7 +789,10 @@ function renderStorms() {
   if (!storms) {
     const monthly = st.meta.kind !== 'accumulated';
     body.innerHTML = `<div class="storm-lede quiet">`
-      + (monthly
+      + (code === 'IDX'
+          ? `The 4-Station Index is an average of four gauges, so it has no storm record of its own. `
+            + `Pick Cohasset, Carpenter Ridge, Paradise or Openshaw for storm-frequency analysis.`
+          : monthly
           ? `${st.meta.name} reports to CDEC as monthly totals only, so individual `
             + `storms cannot be resolved here. Use Cohasset, Carpenter Ridge, `
             + `Paradise, or Openshaw for storm-frequency analysis.`
@@ -785,10 +864,10 @@ let totalsChart = null;
 // page and by the PNG/print export.
 function totalsConfig() {
   const years = DATA.water_years;
-  const codes = selectedStation ? [selectedStation] : STATION_ORDER;
+  const codes = selectedStation ? [selectedStation] : TOP_ORDER;
   // Part-year records are left off; a partial total would read as a dry year.
   const datasets = codes.map(code => ({
-    label: `${code} (${DATA.stations[code].meta.name})`,
+    label: code === 'IDX' ? DATA.stations.IDX.meta.name : `${code} (${DATA.stations[code].meta.name})`,
     data: years.map(wy => {
       const y = DATA.stations[code].years[String(wy)];
       return (y.complete === false || y.n_obs === 0) ? null : y.total;
@@ -868,8 +947,8 @@ function exportInfo(kind) {
   const footer = [
     'Source: California Data Exchange Center (CDEC), California Department of Water Resources; '
       + `running rain total in inches (sensor 2), downloaded ${genText}.`,
-    'Averages and chart: Agricultural Groundwater Users of Butte County (AGUBC), Butte County '
-      + 'Precipitation Dashboard, agubc-vina.github.io/butte-precip-dashboard, where the methods are described.',
+    'Index, averages and chart: Agricultural Groundwater Users of Butte County (AGUBC), Vina Subbasin '
+      + '4-Station Index, agubc-vina.github.io/butte-precip-dashboard, where the methods are described.',
   ];
   if (kind === 'totals') {
     const t = totalsConfig();
@@ -879,7 +958,7 @@ function exportInfo(kind) {
       title: one ? `Water year totals at ${one.name} (${selectedStation}), ${yrs(FIRST_WY, CURRENT_WY)}`
                  : `Water year totals, ${yrs(FIRST_WY, CURRENT_WY)}`,
       sub: `Rain total for each water year (Oct 1 to Sep 30); WY${CURRENT_WY} is the total to date.`
-         + (showAvg ? ` Dashed lines: each station's full-year average. Average period: ${periodName(p)}.` : '')
+         + (showAvg ? ` Dashed lines: each series' full-year average. Average period: ${periodName(p)}.` : '')
          + t.partialNote,
       file: `butte-precip-totals${one ? '-' + selectedStation : ''}-${genDate}`,
     };
@@ -887,7 +966,7 @@ function exportInfo(kind) {
   const m = DATA.stations[kind].meta;
   return {
     config: stationConfig(kind, wy, showAvg), height: 340, footer,
-    title: `${m.name} (${kind}): running rain total for WY${wy}`,
+    title: kind === 'IDX' ? `${m.name}: running rain total for WY${wy}` : `${m.name} (${kind}): running rain total for WY${wy}`,
     sub: `${m.elevation} · ${m.operator} · ${document.getElementById('flag-' + kind).textContent}`,
     file: `butte-precip-${kind}-WY${wy}-${genDate}`,
   };
@@ -1060,7 +1139,7 @@ function renderCompare(wy) {
     h += `<th${cls}>${p.tag ? yrs(p.first, p.last) + '<br>' + p.tag : p.label + '<br>' + yrs(p.first, p.last)}</th>`;
   });
   h += '</tr></thead><tbody>';
-  STATION_ORDER.forEach(code => {
+  TOP_ORDER.forEach(code => {
     const st = DATA.stations[code];
     h += `<tr><td style="color:${STATION_COLORS[code]};font-weight:600">${st.meta.name}</td>`;
     PERIODS.forEach(p => {
@@ -1081,14 +1160,17 @@ function renderCompare(wy) {
   const notes = [];
   notes.push('Each average is the mean, day by day, of the running total since Oct 1 across the water years named. '
     + 'Only completed water years whose record runs the whole year are used; the current year is never in an average.');
-  STATION_ORDER.forEach(code => {
+  const ix = DATA.stations.IDX.avg_years;
+  if (ix) notes.push(`<strong>4-Station Index:</strong> the average of Cohasset, Openshaw, Carpenter Ridge and Paradise on each day. `
+    + `Its averages use ${yrs(ix[0], ix[1])} and the periods inside it; it has no average for periods that start before WY${ix[0]}.`);
+  INDEX_STATIONS.forEach(code => {
     const st = DATA.stations[code];
     const ay = st.avg_years;
     if (ay && ay[0] !== FIRST_WY) notes.push(`${st.meta.name}: its record does not cover all of WY${FIRST_WY}, `
       + `so its “all years” average uses ${yrs(ay[0], ay[1])}, and it has no average for periods that start earlier.`);
   });
   (DATA.compare_periods || []).forEach(p => {
-    const have = STATION_ORDER.filter(c => avgArray(c, p.key)).map(c => DATA.stations[c].meta.name);
+    const have = INDEX_STATIONS.filter(c => avgArray(c, p.key)).map(c => DATA.stations[c].meta.name);
     if (p.note) notes.push(`<strong>${yrs(p.first, p.last)}:</strong> ${p.note}. Shown for ${have.join(' and ')} only, `
       + 'the stations with a complete record for every one of those years.');
   });
@@ -1101,7 +1183,7 @@ function renderSources() {
   const RUN = { NWS: 'National Weather Service' };
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   let h = '<thead><tr><th>Station</th><th>CDEC code</th><th>Run by</th><th>Elevation</th>'
-        + '<th>Readings</th><th>Years in the &ldquo;all years&rdquo; average</th><th>Latest reading</th></tr></thead><tbody>';
+        + '<th>Readings</th><th>In the 4-Station Index</th><th>Years in the &ldquo;all years&rdquo; average</th><th>Latest reading</th></tr></thead><tbody>';
   STATION_ORDER.forEach(code => {
     const st = DATA.stations[code];
     const m = st.meta;
@@ -1114,7 +1196,7 @@ function renderSources() {
     h += `<tr><td style="color:${STATION_COLORS[code]};font-weight:600">${m.name}</td>`
        + `<td><a href="https://cdec.water.ca.gov/dynamicapp/staMeta?station_id=${code}" target="_blank" rel="noopener">${code}</a></td>`
        + `<td>${RUN[m.operator] || m.operator}</td><td>${m.elevation}</td>`
-       + `<td>${RES[m.dur] || ''}</td><td>${ay ? yrs(ay[0], ay[1]) + ` (${ay[2]} years)` : 'none'}</td>`
+       + `<td>${RES[m.dur] || ''}</td><td>${INDEX_STATIONS.includes(code) ? 'Yes' : 'No'}</td><td>${ay ? yrs(ay[0], ay[1]) + ` (${ay[2]} years)` : 'none'}</td>`
        + `<td>${lt}</td></tr>`;
   });
   document.getElementById('station-sources').innerHTML = h + '</tbody>';
@@ -1125,7 +1207,7 @@ renderSources();
 function renderAll() {
   const wy = Number(sel.value);
   const showAvg = document.getElementById('avg-toggle').checked;
-  STATION_ORDER.forEach(code => makeChart(code, wy, showAvg));
+  ALL_CODES.forEach(code => makeChart(code, wy, showAvg));
   renderSummary(wy);
   renderCompare(wy);
   renderStorms();

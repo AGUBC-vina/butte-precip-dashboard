@@ -1,9 +1,14 @@
-# Butte County Precipitation Dashboard
+# Vina Subbasin 4-Station Index
 
-Cumulative water-year precipitation for five CDEC stations in Butte County:
-Cohasset (CST), Openshaw (OPS), Carpenter Ridge (CAR), Paradise (PDE), and
-Chico University Farm (CES). Covers WY2016 through the current water year,
-with a historical-average overlay for context.
+Cumulative water-year precipitation at four CDEC gauges in Butte County,
+Cohasset (CST), Openshaw (OPS), Carpenter Ridge (CAR) and Paradise (PDE), and
+their average, the 4-Station Index. Chico University Farm (CES) reports one
+total per month; its chart stays on the page for its record, but it is not in
+the index, the top tiles, the comparison table or the totals chart (Tovey,
+2026-11-30). Covers WY2016 through the current water year, with a
+historical-average overlay for context. (The page was titled "Butte County
+Precipitation Dashboard" until November 30, 2026; the web address is
+unchanged.)
 
 **Live dashboard:** https://agubc-vina.github.io/butte-precip-dashboard/
 
@@ -75,6 +80,20 @@ Only water years whose record runs the whole year go into an average.
 Openshaw's CDEC record starts January 20, 2016, so its average starts with
 WY2017 and its WY2016 bar is left off the totals chart.
 
+## The 4-Station Index
+
+The index is computed in the page's script (`buildIndex()` in `index.html`),
+not by `refresh_dashboard.py`. On each day of the water year it is the plain
+average of the four gauges' running totals, the way DWR's Northern Sierra
+8-Station Index averages its gauges. A day counts only when all four have a
+value, and a year is complete only when all four records are. Its averages use
+only complete years, so they start with WY2017 (Openshaw's record starts
+January 20, 2016), and it has no SGMA-period or WY2007–2022 average.
+
+For the current water year, Chico University Farm's card shows the total
+through the last posted month and is not compared with an average, since a
+month's total posts after the month ends.
+
 ## Comparison periods
 
 The "Compare with" selector and the comparison table set the current year
@@ -120,9 +139,9 @@ open index.html
 
 [California Data Exchange Center (CDEC)](https://cdec.water.ca.gov/),
 sensor 2 (precipitation, accumulated). Hourly data for CST and CAR; daily
-for OPS and PDE; monthly manual entry for CES. CES has reported nothing to
-CDEC for October or November 2026 (checked 2026-11-15); its last monthly value
-is September 2026.
+for OPS and PDE; monthly manual entry for CES. CES's October 2026 total
+(0.11") was on CDEC by November 30, 2026; November had not posted (checked
+2026-11-30).
 
 ## Spike filter
 

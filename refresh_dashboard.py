@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Butte County Precipitation Dashboard - Refresh Script
-======================================================
+Vina Subbasin 4-Station Index - Refresh Script
+===============================================
 
 Fetches only the current water year from CDEC. Historical water years are
 frozen in ./cdec_cache/ and never re-fetched. Applies the spike filter to
@@ -584,7 +584,7 @@ def update_html(data):
     print(f'\nUpdated {DASHBOARD_FILE}')
 
 if __name__ == '__main__':
-    print(f'Butte County Precipitation Dashboard — Refresh')
+    print(f'Vina Subbasin 4-Station Index — Refresh')
     print(f'Date: {date.today()}  |  Current WY: {current_water_year()}')
     print(f'Cache: {CACHE_DIR}')
     data = build_data()
