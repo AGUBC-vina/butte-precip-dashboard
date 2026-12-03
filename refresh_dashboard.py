@@ -65,9 +65,7 @@ START_WY = 2016
 #     CDEC record starts 2008-10 and Openshaw's 2014-04.
 #   - WY1985-1994 was considered and dropped (Tovey).
 #   - WY2017 and WY2021 are single years (Tovey, 2026-11-30): a recent wet
-#     year and a critically dry one. DWR's Sacramento Valley year types, CDEC
-#     WSIHIST, retrieved 2026-11-30: WY2017 index 14.14, W (Wet); WY2021 index
-#     3.80, C (Critical).
+#     year and a critically dry one. Their year types come from WY_TYPES below.
 # DRY_PERIOD_NOTE is an AGUBC calculation from CDEC station 8SI (Northern
 # Sierra 8-Station Index), sensor 2, monthly, WY1920-2026, retrieved 2026-11-15:
 # WY2007-2022 averaged 47.62"/yr; the only drier 16-year spans are the nine
@@ -76,9 +74,45 @@ DRY_PERIOD_NOTE = ('Driest 16 years in DWR’s Northern Sierra 8-Station '
                    'Index since WY1929–1944 (AGUBC calculation from DWR '
                    'monthly data, WY1920–2026)')
 
+# ------- DWR water-year types, Sacramento Valley (Tovey, 2026-12-03) -------
+# Shown under each year on the Water Year Totals chart. DWR's official
+# Sacramento Valley year type (the 40-30-30 index of unimpaired runoff in the
+# Sacramento, Feather, Yuba and American rivers), set from DWR's May 1 runoff
+# forecast at 50% exceedance. Thresholds: Wet >= 9.2; Above Normal > 7.8 and
+# < 9.2; Below Normal > 6.5 and <= 7.8; Dry > 5.4 and <= 6.5; Critical <= 5.4.
+#   WY2016-2025: CDEC WSIHIST, table "Official Year Classifications based on
+#   May 1 Runoff Forecasts", retrieved 2026-12-03. The same report's index
+#   recomputed from measured runoff gives the same year type in each of these
+#   years (WY2017 14.14, WY2021 3.80, WY2023 9.33, WY2024 8.45, WY2025 8.98).
+#   WY2026: not yet in WSIHIST, which DWR updates each fall. CDEC WSI, "2026
+#   Water Year Forecast as of May 1, 2026" (issued 2026-05-08), Sacramento
+#   Valley index 7.81 at 50% exceedance, retrieved 2026-12-03: above the 7.8
+#   line, so Above Normal. DWR's March 1, 2026 forecast discussion labeled an
+#   index of 7.83 "Above Normal", so DWR classes on the two-decimal value.
+# A water year not listed (the current one until May) shows "Set in May".
+# ADD WY2027 after DWR's May 1, 2027 forecast posts on CDEC WSI (about May 8).
+WY_TYPE_NAMES = {'W': 'Wet', 'AN': 'Above Normal', 'BN': 'Below Normal',
+                 'D': 'Dry', 'C': 'Critical'}
+WY_TYPES = {
+    2016: ('BN', '7.1'),
+    2017: ('W', '14.9'),
+    2018: ('BN', '7.2'),
+    2019: ('W', '10.2'),
+    2020: ('D', '6.0'),
+    2021: ('C', '4.0'),
+    2022: ('C', '4.5'),
+    2023: ('W', '9.4'),
+    2024: ('AN', '8.4'),
+    2025: ('AN', '9.1'),
+    2026: ('AN', '7.81'),
+}
 
-WY_TYPE_NOTE = ('DWR classed WY{wy} as {t} in the Sacramento Valley (index {idx}; '
-                'CDEC WSIHIST, retrieved November 30, 2026)')
+
+def wy_type_note(wy):
+    abbr, idx = WY_TYPES[wy]
+    return (f'DWR classed WY{wy} as {WY_TYPE_NAMES[abbr]} in the Sacramento '
+            f'Valley (index {idx}, from its May 1 forecast; CDEC WSIHIST, '
+            'retrieved December 3, 2026)')
 
 
 def comparison_periods(cur_wy):
@@ -96,10 +130,10 @@ def comparison_periods(cur_wy):
          'stations': ['CST', 'CAR'], 'note': DRY_PERIOD_NOTE},
         {'key': 'wy2017', 'label': 'WY2017', 'tag': 'a recent wet year',
          'short': 'WY2017', 'first': 2017, 'last': 2017, 'stations': None,
-         'note': WY_TYPE_NOTE.format(wy=2017, idx='14.14', t='Wet')},
+         'note': wy_type_note(2017)},
         {'key': 'wy2021', 'label': 'WY2021', 'tag': 'a critically dry year',
          'short': 'WY2021', 'first': 2021, 'last': 2021, 'stations': None,
-         'note': WY_TYPE_NOTE.format(wy=2021, idx='3.80', t='Critical')},
+         'note': wy_type_note(2021)},
     ]
 
 # ------- Known gauge glitches (checked by hand against the raw CDEC record) -------
@@ -483,7 +517,11 @@ def build_data():
     end_wy = current_water_year(today)
     water_years = list(range(START_WY, end_wy + 1))
     out = {'stations': {}, 'water_years': water_years,
-           'generated_at': datetime.utcnow().isoformat() + 'Z'}
+           'generated_at': datetime.utcnow().isoformat() + 'Z',
+           'wy_types': {str(wy): {'abbr': WY_TYPES[wy][0],
+                                  'type': WY_TYPE_NAMES[WY_TYPES[wy][0]],
+                                  'index': WY_TYPES[wy][1]}
+                        for wy in water_years if wy in WY_TYPES}}
     fetch_count = 0
     cache_count = 0
     for code, meta in STATIONS.items():

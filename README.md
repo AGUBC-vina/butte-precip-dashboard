@@ -108,12 +108,39 @@ two single years:
   Index (CDEC station 8SI, monthly, WY1920–2026, retrieved 2026-11-15): the
   only 16-year spans with a lower average start in WY1920 through WY1929.
 - WY2017 and WY2021 (Tovey, 2026-11-30): single years, a recent wet year and
-  a critically dry one. DWR's Sacramento Valley year types (CDEC WSIHIST,
-  retrieved 2026-11-30): WY2017 Wet (index 14.14), WY2021 Critical (3.80).
+  a critically dry one. DWR's official Sacramento Valley year types (CDEC
+  WSIHIST, retrieved 2026-12-03): WY2017 Wet (index 14.9), WY2021 Critical
+  (4.0). Until 2026-12-03 the page quoted 14.14 and 3.80, the same report's
+  recalculation from measured runoff; the year types are the same.
 
 Years before WY2016 are fetched once for these averages and frozen in
 `cdec_cache/`; they are not shown as their own water years. The periods are
 defined in `comparison_periods()` in `refresh_dashboard.py`.
+
+## Water-year types
+
+Under each year on the Water Year Totals chart is DWR's Sacramento Valley
+water-year type (Wet, Above Normal, Below Normal, Dry or Critical), added
+2026-12-03 at Tovey's request. DWR sets it from its May 1 forecast of
+unimpaired runoff in the Sacramento, Feather, Yuba and American rivers (the
+40-30-30 index), so it describes river flow, not the rain at these gauges.
+
+The types are a constant, `WY_TYPES` in `refresh_dashboard.py`, written into
+the page data as `wy_types`; the comment above it gives the sources:
+
+- WY2016–2025: CDEC WSIHIST, the table "Official Year Classifications based
+  on May 1 Runoff Forecasts" (retrieved 2026-12-03).
+- WY2026: not yet in WSIHIST, which DWR updates each fall. CDEC WSI, "2026
+  Water Year Forecast as of May 1, 2026": index 7.81 at 50% exceedance, just
+  over the 7.8 cutoff for Above Normal (retrieved 2026-12-03).
+- The current water year shows "Set in May" until it is added. **Add WY2027
+  to `WY_TYPES` after DWR's May 1, 2027 forecast posts on CDEC WSI (about
+  May 8, 2027),** and update the caption under the chart in `index.html`.
+
+The chart writes the full names when they fit, on two lines when they fit
+that way, and W / AN / BN / D / C (staggered on two rows at phone width, with
+a key under the chart) otherwise. The PNG and print exports carry the types
+and a source line in the footer.
 
 ## Gauge corrections
 
