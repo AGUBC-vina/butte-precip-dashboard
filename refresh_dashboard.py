@@ -15,7 +15,7 @@ Run whenever you want to pull fresh data. Completed water years are never
 re-fetched, so CDEC is hit with minimal traffic (5 requests per refresh).
 """
 import calendar, csv, json, os, re, sys, time
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 
 # "Today" is the Pacific date wherever this runs. GitHub's servers run on UTC,
 # so a run after 4pm Pacific would otherwise count tomorrow as today and
@@ -34,6 +34,7 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(HERE, 'cdec_cache')
 DASHBOARD_FILE = os.path.join(HERE, 'index.html')
+FORECAST_FILE = os.path.join(HERE, 'forecast_cache.json')
 
 STATIONS = {
     'CST': {'name': 'Cohasset', 'sensor': '2', 'dur': 'H', 'kind': 'accumulated',
@@ -511,6 +512,154 @@ def process_monthly(rows, wy):
         result[wy_day_index(d, wy)] = round(prior + frac * month_val, 2)
     return result
 
+# ------- Rain forecast for the "Projected" view (Tovey, 2026-12-29) -------
+# National Weather Service gridded forecast (api.weather.gov, no key), read at
+# each index gauge's own coordinates: quantitativePrecipitation, millimeters of
+# liquid per period, about 7 days out. Each gauge's forecast starts at that
+# gauge's last CDEC reading, so rain is neither missed nor counted twice.
+#   - All clock work is in Pacific Standard Time (UTC-8), CDEC's clock.
+#   - A CDEC hourly reading runs to its time stamp. A daily reading stamped
+#     "Dec 28 0000" runs to midnight at the END of Dec 28: Openshaw's daily
+#     9.29" for Dec 28, 2026 equals its hourly reading at Dec 29 00:00, not the
+#     8.35" at Dec 28 00:00 (checked 2026-12-29). Paradise has no hourly record
+#     on CDEC and is read the same way.
+#   - A new forecast starts a few hours before it is issued, so the early hours
+#     after a daily gauge's midnight reading come from the last forecast that
+#     covered them, kept in forecast_cache.json.
+#   - Any failure leaves the page without a projection; it never stops a refresh.
+FORECAST_STATIONS = ['CST', 'OPS', 'CAR', 'PDE']
+FORECAST_AGENT = {'User-Agent': 'rain-dashboard/1.0', 'Accept': 'application/geo+json'}
+FORECAST_KEEP_HOURS = 96     # how long passed forecast hours stay in the file
+FORECAST_MAX_SILENT = 48     # hours since a gauge's last reading; older = no projection
+FORECAST_MAX_GAP = 12        # hours after a reading that no saved forecast covers
+FORECAST_MIN_DAYS = 3        # fewer whole days ahead than this = no projection
+PST = timezone(timedelta(hours=-8))
+
+
+def parse_period(valid_time):
+    """'2026-12-29T15:00:00+00:00/P1DT6H' -> (start in UTC, whole hours)."""
+    start, dur = valid_time.split('/')
+    m = re.fullmatch(r'P(?:(\d+)D)?(?:T(?:(\d+)H)?)?', dur)
+    hours = int(m[1] or 0) * 24 + int(m[2] or 0) if m else 0
+    if hours < 1:
+        raise ValueError(f'unreadable forecast period {valid_time}')
+    return datetime.fromisoformat(start).astimezone(timezone.utc), hours
+
+
+def nws_get(url, retries=4):
+    for attempt in range(retries):
+        try:
+            r = requests.get(url, headers=FORECAST_AGENT, timeout=30)
+            r.raise_for_status()
+            return r.json()['properties']
+        except (requests.RequestException, ValueError, KeyError):
+            if attempt == retries - 1:
+                raise
+            time.sleep(3 * (attempt + 1))
+
+
+def fetch_forecast(meta):
+    """(update time, {UTC hour: inches}) at a gauge; each period spread evenly."""
+    point = nws_get(f"https://api.weather.gov/points/{round(meta['lat'], 4)},{round(meta['lon'], 4)}")
+    grid = nws_get(point['forecastGridData'])
+    qpf = grid['quantitativePrecipitation']
+    if qpf.get('uom') != 'wmoUnit:mm':
+        raise ValueError(f"forecast unit is {qpf.get('uom')}, expected millimeters")
+    hours = {}
+    for v in qpf['values']:
+        if v['value'] is None:
+            continue
+        start, n = parse_period(v['validTime'])
+        if not 0 <= v['value'] / n <= 100:
+            raise ValueError(f"impossible forecast amount {v}")
+        for h in range(n):
+            hours[(start + timedelta(hours=h)).strftime('%Y-%m-%dT%H')] = v['value'] / n / 25.4
+    if not hours:
+        raise ValueError('the forecast has no rain amounts')
+    return grid['updateTime'], hours
+
+
+def reading_end(stamp, dur):
+    """The moment (PST) through which a CDEC reading counts rain."""
+    t = datetime.strptime(stamp, '%Y%m%d %H%M').replace(tzinfo=PST)
+    return t + timedelta(days=1) if dur == 'D' else t
+
+
+def project(base, read_to, hours, end_day, wy):
+    """Running total at the end of each day after a gauge's last whole day.
+
+    Returns ({day index: total}, hours no forecast covered).
+    """
+    total, missing, out = base, 0, {}
+    t = read_to
+    while t < datetime.combine(end_day + timedelta(days=1), datetime.min.time(), PST):
+        hour = t.replace(minute=0)
+        left = 1 - t.minute / 60          # a reading taken partway through an hour
+        amount = hours.get(hour.astimezone(timezone.utc).strftime('%Y-%m-%dT%H'))
+        if amount is None:
+            missing += 1
+        else:
+            total += amount * left
+        t = hour + timedelta(hours=1)
+        idx = wy_day_index(hour.date(), wy)
+        if 0 <= idx < WY_DAYS:
+            out[idx] = round(total, 2)
+    return out, missing
+
+
+def build_forecast(out, wy, last_stamps, now=None):
+    """Adds the projection to the page data, or the reason there is none."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        saved = json.load(open(FORECAST_FILE))['hours']
+    except (OSError, ValueError, KeyError):
+        saved = {}
+    keep_from = (now - timedelta(hours=FORECAST_KEEP_HOURS)).strftime('%Y-%m-%dT%H')
+    merged, issued, ends = {}, [], []
+    try:
+        for code in FORECAST_STATIONS:
+            when, new = fetch_forecast(STATIONS[code])
+            issued.append(datetime.fromisoformat(when))
+            ends.append(max(new))
+            merged[code] = {h: round(x, 5) for h, x in sorted({**saved.get(code, {}), **new}.items())
+                            if h >= keep_from}
+    except Exception as exc:
+        print(f'  No forecast this run: {exc}')
+        return {'ok': False, 'why': 'The National Weather Service forecast could not be read at the last refresh.'}
+    with open(FORECAST_FILE, 'w') as f:
+        json.dump({'about': 'National Weather Service forecast rain at each gauge, inches per hour (UTC), '
+                            'each forecast period spread evenly over its hours',
+                   'fetched_at': now.strftime('%Y-%m-%dT%H:%MZ'), 'hours': merged}, f, indent=0)
+
+    # The last day every gauge's forecast covers through midnight.
+    last_hour = datetime.strptime(min(ends), '%Y-%m-%dT%H').replace(tzinfo=timezone.utc)
+    end_day = (last_hour + timedelta(hours=1)).astimezone(PST).date() - timedelta(days=1)
+    end_day = min(end_day, date(wy, 9, 30))
+    today = now.astimezone(PST).date()
+    if (end_day - today).days < min(FORECAST_MIN_DAYS, (date(wy, 9, 30) - today).days):
+        return {'ok': False, 'why': 'The National Weather Service forecast was too short at the last refresh.'}
+    result, gaps = {}, {}
+    for code in FORECAST_STATIONS:
+        name, year = STATIONS[code]['name'], out['stations'][code]['years'][str(wy)]
+        if not last_stamps.get(code):
+            return {'ok': False, 'why': f'{name} has no readings this water year.'}
+        read_to = reading_end(last_stamps[code], STATIONS[code]['dur'])
+        if now - read_to > timedelta(hours=FORECAST_MAX_SILENT):
+            return {'ok': False, 'why': f'{name} has not reported in more than two days, '
+                                        'so there is no current total to add the forecast to.'}
+        days, missing = project(year['total'], read_to, merged[code], end_day, wy)
+        if missing > FORECAST_MAX_GAP:
+            return {'ok': False, 'why': f'No forecast covers the hours after the last reading at {name}.'}
+        if missing:
+            gaps[code] = missing
+        result[code] = {'read_to': read_to.strftime('%Y-%m-%dT%H:%M'), 'base': year['total'],
+                        'first': min(days), 'cum': [days[i] for i in sorted(days)]}
+        print(f'  {code}: {year["total"]:.2f}" read to {read_to:%b %d %H:%M}, '
+              f'{result[code]["cum"][-1]:.2f}" projected to {end_day:%b %d} ({missing} hours uncovered)')
+    return {'ok': True, 'issued': min(issued).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'end': end_day.isoformat(), 'gaps': gaps, 'stations': result}
+
+
 # ------- Dashboard rebuild -------
 def build_data():
     today = date.today()
@@ -524,6 +673,7 @@ def build_data():
                         for wy in water_years if wy in WY_TYPES}}
     fetch_count = 0
     cache_count = 0
+    last_stamps = {}
     for code, meta in STATIONS.items():
         print(f'\n{code} ({meta["name"]}):')
         station_data = {'meta': {k: meta[k] for k in ['name','elevation','lat','lon','operator','kind','dur']},
@@ -555,6 +705,8 @@ def build_data():
             if storms:
                 year_entry['storms'] = storms
             station_data['years'][str(wy)] = year_entry
+            if wy == end_wy and rows:
+                last_stamps[code] = rows[-1][0]
             tag = '[cached]' if source == 'cached' else '[fetched]'
             print(f'  WY{wy} {tag}: total={total:.2f}"')
         out['stations'][code] = station_data
@@ -613,6 +765,9 @@ def build_data():
             compare[p['key']] = [round(sum(arrays[y][i] for y in ys) / len(ys), 2)
                                  for i in range(WY_DAYS)]
         sdata['compare'] = compare
+
+    print('\nForecast:')
+    out['forecast'] = build_forecast(out, end_wy, last_stamps)
 
     print(f'\nSummary: {fetch_count} fetched, {cache_count} cached')
     return out

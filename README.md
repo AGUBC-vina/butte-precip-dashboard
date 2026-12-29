@@ -94,6 +94,42 @@ For the current water year, Chico University Farm's card shows the total
 through the last posted month and is not compared with an average, since a
 month's total posts after the month ends.
 
+## Actual and Projected views
+
+The "Show" switch (added 2026-12-29 at Tovey's request) changes the page
+between Actual, the gauge readings, and Projected, the readings plus the
+National Weather Service rain forecast at each gauge. The page always opens on
+Actual, and Actual shows what it showed before the switch was added.
+
+In Projected, the tiles, comparison table, charts, current-year bars and the
+PNG and print exports use the projected totals, compared with the average for
+the last day of the forecast. A table lists the forecast rain by day. The
+charts show the last 30 days and the forecast, because six days on a full-year
+axis is too narrow to read. The Storm Frequency table stays on readings only.
+Projected works for the current water year only.
+
+- **Source.** `api.weather.gov`, no key: `/points/<lat>,<lon>` gives the grid
+  square, whose `quantitativePrecipitation` is millimeters per period, about
+  7 days out. Read at each refresh, so the forecast is as old as the page.
+- **Join.** `build_forecast()` in `refresh_dashboard.py` starts each gauge's
+  forecast at that gauge's last CDEC reading. A CDEC daily reading runs to
+  midnight at the end of its date (checked 2026-12-29: Openshaw's daily value
+  for December 28 equals its hourly reading at December 29, 00:00). Each
+  forecast period is spread evenly over its hours. The projection stops at the
+  last whole day the forecast covers at all four gauges.
+- **Hours between.** A forecast starts a few hours before it is issued, so the
+  hours from midnight to early morning at the two daily gauges come from the
+  previous refresh's forecast, saved in `forecast_cache.json`. If no saved
+  forecast covers them, the page names the gauges and the hours.
+- **The index** is the average of the four projected totals, computed in
+  `buildProjection()` in `index.html`.
+- **When there is no projection.** The Projected button is off, with the
+  reason beside it, if the forecast cannot be read or is too short, if any of
+  the four gauges has not reported in 48 hours, or if the forecast is more
+  than 48 hours old. A failed forecast never stops a refresh. After April 1,
+  2027, when refreshes drop to Sundays, the button will be off from Tuesday
+  or so until the next Sunday.
+
 ## Comparison periods
 
 The "Compare with" selector and the comparison table set the current year
@@ -154,6 +190,7 @@ Cohasset on 2009-05-07, which would otherwise put WY2009 at 43.14" instead of
 
 - `index.html` — the dashboard (self-contained, single file)
 - `refresh_dashboard.py` — fetches new data, applies spike filter, rebuilds the HTML
+- `forecast_cache.json` — the last forecast rain at each gauge by hour, rewritten at each refresh
 - `requirements.txt` — Python dependencies (`requests` only)
 - `cdec_cache/` — frozen raw data for completed water years (one JSON per station per WY), including WY2007–2015 for the comparison periods
 - `.github/workflows/refresh.yml` — scheduled + manual refresh job
